@@ -23,7 +23,7 @@ Adapted and optimized from `skills-directory/skill-codex` for two **Gemini + Cod
   - **NEVER paste GPT's raw, robotic, overly formal output verbatim.**
   - Digest Codex's result into concise, natural, human-friendly Chinese: core conclusion, what changed and why, any real risks/caveats, and what decision (if any) is needed from the user.
   - Whenever Codex edits files, still inspect `git diff` / tests independently so GPT cannot hallucinate or miss edge cases.
-- **Follow-ups**: Keep the same Codex session alive via `codex exec resume --last` so GPT retains full context across the conversation.
+- **Follow-ups**: Apply **Smart Session Routing** below (`resume` for same-topic continuations, fresh `exec` for unrelated tasks).
 
 ### Mode B: Codex 监工模式 (Supervisor Mode — Gemini Architect/Reviewer, Codex Executor)
 - **Complex tasks** (new features, multi-file refactors, architectural changes):
@@ -32,6 +32,24 @@ Adapted and optimized from `skills-directory/skill-codex` for two **Gemini + Cod
 - **Small / scoped edits** (bug fixes, single-file tweaks, straightforward tests, or explicit "let Codex do it now" requests):
   - Dispatch directly to Codex without extra confirmation overhead.
 - **Verification**: After Codex completes, Gemini independently reviews `git diff` and tests, and iterates via `resume` if needed.
+
+### Smart Session Routing (Same Session vs. Fresh Session)
+Apply to **both** modes before every Codex call:
+1. **First Codex call in this conversation**: ALWAYS start a fresh `codex exec` (never blindly `resume --last` from a previous unrelated conversation).
+2. **Explicit user override** (always wins):
+   - "接着改 / 同一个会话 / resume" → `codex exec resume --last`
+   - "新开会话 / 另起炉灶 / fresh" → fresh `codex exec`
+3. **Auto-resume (`codex exec resume --last`)** when the new request is a **direct continuation**:
+   - Follow-up, refinement, edge-case fix, review rework, or further Q&A on the **same feature, bug, or file set**; OR
+   - Moving from a `read-only` analysis/plan directly into executing that exact plan (pass `--dangerously-bypass-approvals-and-sandbox` on resume).
+4. **Auto-fresh (`codex exec`)** when context would hurt rather than help:
+   - The new request targets an **unrelated feature, module, or topic**; OR
+   - The current Codex session has grown long (>5 heavy turns) and the user is shifting to a distinct subtask; OR
+   - The user switches to a new task with a different model / effort / speed tier.
+5. **1-Line Transparency Tag**: Start every post-Codex reply with a compact status tag so the user sees session and preset state at a glance, e.g.:
+   - `[Codex · 新会话 | gpt-6.2-sol · xhigh]`
+   - `[Codex · 续接会话 | gpt-6.2-sol · xhigh]`
+   - `[Codex · 续接会话 | gpt-6.2-astra · high · 极速]`
 
 ## 2. Model, Reasoning Effort & Speed Defaults
 

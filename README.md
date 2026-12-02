@@ -22,10 +22,14 @@
   - `gpt-6.2-astra · 极高 (xhigh)` — 极高复杂度系统重构、最难硬骨头、容错率极低的任务
 - **中途随时覆盖**：直接用自然语言说即可，例如 *“换 6.2 astra max”*、*“开极速”*（`service_tier="fast"`）、*“开超极速”*（`service_tier="ultrafast"`）。
 
-### 3. 完整上下文闭环 & 避坑细节
-- 同任务自动通过 `codex exec resume --last` 续接 GPT 上下文；
-- 自动闭合 `stdin` 防后台挂死、`2>/dev/null` 过滤思考 token 避免撑爆 Gemini 上下文、按推理强度自动匹配长任务超时；
-- 打包为标准 **Antigravity Plugin**，**不覆盖你原本的 `~/.gemini/config/GEMINI.md`**，可在 Antigravity 设置页随时一键开关或卸载。
+### 3. 智能会话路由 & 透明状态标签
+- **自动判断续接还是新开**：
+  - 同功能追问、补边界、返工、或从方案切入落地 → 自动 `codex exec resume --last` 共享上下文；
+  - 切换到不相关的新模块/新话题、或单会话已过长（>5 轮重任务）→ 自动新开 `codex exec` 清空脏上下文；
+  - 新对话首次调用必开新会话，绝不误接上次对话的历史；
+  - 口头指定 *“接着改 / 新开会话”* 永远最高优先。
+- **一目了然的 1 行状态标签**：每次调用 Codex 后自动在回复顶部标出状态，例如 `[Codex · 续接会话 | gpt-6.2-sol · xhigh]` 或 `[Codex · 新会话 | gpt-6.2-astra · high · 极速]`。
+- **底层避坑全内置**：自动闭合 `stdin` 防后台挂死、`2>/dev/null` 过滤思考 token 防撑爆 Gemini 上下文、按推理强度自动匹配长任务超时；打包为标准 **Antigravity Plugin**，**不覆盖你原本的 `~/.gemini/config/GEMINI.md`**，随时可在设置页一键开关或卸载。
 
 ---
 
