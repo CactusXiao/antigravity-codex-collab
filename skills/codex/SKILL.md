@@ -35,15 +35,18 @@ Adapted and optimized from `skills-directory/skill-codex` for two **Gemini + Cod
 
 ## 2. Model, Reasoning Effort & Speed Defaults
 
-- **Default model, reasoning effort, and speed tier (explicitly pass on every new `codex exec`)**:
-  - **Do NOT ask the user to pick settings on every run.** Always default to:
-    - Model: `-m gpt-6.2-sol`
-    - Reasoning effort: `-c model_reasoning_effort="xhigh"` (极高)
-    - Speed / Fast mode: `-c service_tier="default"` (不开极速)
+- **Session preset & fallback default (explicitly pass on every new `codex exec`)**:
+  - Use the model & reasoning effort chosen in the first-turn `ask_question` (or explicitly requested by the user):
+    - `gpt-6.2-sol · 中` → `-m gpt-6.2-sol -c model_reasoning_effort="medium"`
+    - `gpt-6.2-sol · 高` → `-m gpt-6.2-sol -c model_reasoning_effort="high"`
+    - `gpt-6.2-sol · 极高` → `-m gpt-6.2-sol -c model_reasoning_effort="xhigh"` (**fallback default** if none specified)
+    - `gpt-6.2-astra · 高` → `-m gpt-6.2-astra -c model_reasoning_effort="high"`
+    - `gpt-6.2-astra · 极高` → `-m gpt-6.2-astra -c model_reasoning_effort="xhigh"`
+  - Speed / Fast mode always defaults to `-c service_tier="default"` (不开极速) unless the user explicitly asks to turn it on.
   - Note: Pass these flags explicitly on new `codex exec` runs so they override `~/.codex/config.toml` cleanly.
-- **Explicit user overrides** (apply whenever the user specifies model, reasoning effort, or fast mode in Chinese or English):
-  - *Models*: `gpt-6.2-sol` (default / 6.2 sol), `gpt-6.2-astra` (6.2 astra), `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`.
-  - *Reasoning effort (思考强度)*: `low` (低), `medium` (中), `high` (高), `xhigh` (极高 — **default**), `max` (最大), `ultra` (究极 / 自动委派; `luna` caps at `max`).
+- **Explicit user overrides** (apply anytime the user specifies model, reasoning effort, or fast mode in Chinese or English):
+  - *Models*: `gpt-6.2-sol` (6.2 sol), `gpt-6.2-astra` (6.2 astra), `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`.
+  - *Reasoning effort (思考强度)*: `low` (低), `medium` (中), `high` (高), `xhigh` (极高), `max` (最大), `ultra` (究极 / 自动委派; `luna` caps at `max`).
   - *Fast mode (极速模式 / `service_tier`)*:
     - Off / 不开极速 (**default**): `-c service_tier="default"`
     - Fast / 开极速 (2x speed): `-c service_tier="fast"`
