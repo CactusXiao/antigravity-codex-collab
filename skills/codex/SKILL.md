@@ -90,7 +90,7 @@ Use `~/.local/bin/codex` if present, otherwise `codex` on `PATH` (resolving via 
 1. **Always close or feed `stdin`**: `codex exec` reads stdin and concatenates it with the positional prompt; if stdin is left open in a background command, `codex` hangs forever with 0 bytes output.
    - Preferred for multi-line plans: pipe via heredoc (`<<'EOF'`) or file redirection (`< brief.md`).
    - If passing a positional prompt, ALWAYS append `</dev/null`.
-2. **Suppress thinking tokens (`2>/dev/null`)**: Append `2>/dev/null` by default so Codex's verbose stderr reasoning does not bloat Gemini's context window. Only keep stderr if debugging a failure or explicitly requested.
+2. **Keep live progress visible (DO NOT use `2>/dev/null`)**: Codex streams real-time progress (model/session header, shell commands executed, file edits, intermediate updates, and token usage) to `stderr`, while `stdout` only emits at the end. Never suppress `stderr` with `2>/dev/null` — keeping it open lets the user watch live progress in Antigravity's **Background Task Output** panel instead of seeing `Empty log`. Always pass `-o /tmp/codex-last-message.md` so Gemini reads the clean final answer from that file.
 3. **Git repository check**:
    - Inside a Git repo: omit `--skip-git-repo-check`.
    - Outside a Git repo: add `--skip-git-repo-check` (check first with `git -C "<DIR>" rev-parse --is-inside-work-tree >/dev/null 2>&1`).
@@ -112,7 +112,7 @@ CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
   -c service_tier="default" \
   --dangerously-bypass-approvals-and-sandbox \
   -o /tmp/codex-last-message.md \
-  - 2>/dev/null <<'EOF'
+  - <<'EOF'
 <Self-contained implementation brief: goal, target files, constraints, acceptance criteria, and tests to run>
 EOF
 ```
@@ -128,7 +128,7 @@ CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
   -c service_tier="default" \
   --sandbox read-only \
   -o /tmp/codex-last-message.md \
-  - 2>/dev/null <<'EOF'
+  - <<'EOF'
 <Analysis or review request>
 EOF
 ```
@@ -149,7 +149,7 @@ EOF
      cd "<WORKSPACE_DIR>" && "$CODEX_BIN" exec resume --last \
        --dangerously-bypass-approvals-and-sandbox \
        -o /tmp/codex-last-message.md \
-       - 2>/dev/null <<'EOF'
+       - <<'EOF'
      This is Gemini following up after reviewing your diff.
      Issues found:
      1. <Concrete issue + file/line + evidence>
@@ -163,5 +163,5 @@ EOF
 
 ## 5. Error Handling
 
-- If `codex --version` or `codex exec` exits non-zero, re-run without `2>/dev/null` (or inspect stderr) and report the exact error to the user before retrying.
+- If `codex --version` or `codex exec` exits non-zero, inspect the error output and report the exact error to the user before retrying.
 - If a session stalls or returns empty output, check whether stdin was properly closed (`</dev/null` or heredoc) and whether the target directory needed `--skip-git-repo-check`.

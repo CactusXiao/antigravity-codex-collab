@@ -29,7 +29,7 @@
   - 新对话首次调用必开新会话，绝不误接上次对话的历史；
   - 口头指定 *“接着改 / 新开会话”* 永远最高优先。
 - **一目了然的 1 行状态标签**：每次调用 Codex 后自动在回复顶部标出状态，例如 `[Codex · 续接会话 | gpt-6.2-sol · xhigh]` 或 `[Codex · 新会话 | gpt-6.2-astra · high · 极速]`。
-- **底层避坑全内置**：自动闭合 `stdin` 防后台挂死、`2>/dev/null` 过滤思考 token 防撑爆 Gemini 上下文、按推理强度自动匹配长任务超时；打包为标准 **Antigravity Plugin**，**不覆盖你原本的 `~/.gemini/config/GEMINI.md`**，随时可在设置页一键开关或卸载。
+- **实时过程可见 & 底层避坑全内置**：保留 Codex 实时进度流，直接在 Antigravity 的 `Background Task Output` 面板里看到正在跑的命令、改的文件和 token 消耗（不再黑盒 `Empty log`）；同时自动闭合 `stdin` 防后台挂死、按推理强度自动匹配长任务超时；打包为标准 **Antigravity Plugin**，**不覆盖你原本的 `~/.gemini/config/GEMINI.md`**，随时可在设置页一键开关或卸载。
 
 ---
 
