@@ -1,0 +1,140 @@
+---
+name: codex
+description: >-
+  Delegate code implementation, refactoring, debugging, or second-opinion code review
+  to the local OpenAI Codex CLI (`codex exec` / `codex exec resume`), then automatically
+  verify Codex's changes and iterate if needed. Use whenever the user asks to hand off
+  execution to Codex, run a Gemini-plan-Codex-execute workflow, use Codex Mouthpiece
+  Mode (嘴替模式) or Supervisor Mode (监工模式), or resume a Codex session.
+---
+
+# Codex Delegation & Verification Skill (Antigravity Edition)
+
+Adapted and optimized from `skills-directory/skill-codex` for two **Gemini + Codex** collaboration modes.
+
+## 1. Collaboration Modes
+
+### Mode A: Codex 嘴替模式 (Spokesperson Mode — GPT Primary Brain, Gemini Human Translator)
+- **Division of labor**: GPT (Codex) does ALL heavy lifting — codebase analysis, root-cause diagnosis, solution design, and code implementation. Gemini acts as GPT's **human-friendly mouthpiece & diff checker**.
+- **User → GPT**: Translate the user's casual, plain-language request into a crisp, unambiguous engineering prompt and send it to Codex:
+  - Pure questions, analysis, or design discussions → use `--sandbox read-only`.
+  - Code edits, bug fixes, or implementation → use `--dangerously-bypass-approvals-and-sandbox` (for complex multi-file changes, let Codex propose a plan in `read-only` first if the user hasn't approved edits yet, translate the plan into human language for user sign-off, then `resume` to execute).
+- **GPT → User (Speak Human!)**:
+  - **NEVER paste GPT's raw, robotic, overly formal output verbatim.**
+  - Digest Codex's result into concise, natural, human-friendly Chinese: core conclusion, what changed and why, any real risks/caveats, and what decision (if any) is needed from the user.
+  - Whenever Codex edits files, still inspect `git diff` / tests independently so GPT cannot hallucinate or miss edge cases.
+- **Follow-ups**: Keep the same Codex session alive via `codex exec resume --last` so GPT retains full context across the conversation.
+
+### Mode B: Codex 监工模式 (Supervisor Mode — Gemini Architect/Reviewer, Codex Executor)
+- **Complex tasks** (new features, multi-file refactors, architectural changes):
+  1. Gemini analyzes the codebase and presents a clear, actionable **implementation plan** to the user.
+  2. Wait for the user's approval before dispatching to Codex.
+- **Small / scoped edits** (bug fixes, single-file tweaks, straightforward tests, or explicit "let Codex do it now" requests):
+  - Dispatch directly to Codex without extra confirmation overhead.
+- **Verification**: After Codex completes, Gemini independently reviews `git diff` and tests, and iterates via `resume` if needed.
+
+## 2. Model, Reasoning Effort & Speed Defaults
+
+- **Default model, reasoning effort, and speed tier (explicitly pass on every new `codex exec`)**:
+  - **Do NOT ask the user to pick settings on every run.** Always default to:
+    - Model: `-m gpt-6.2-sol`
+    - Reasoning effort: `-c model_reasoning_effort="xhigh"` (极高)
+    - Speed / Fast mode: `-c service_tier="default"` (不开极速)
+  - Note: Pass these flags explicitly on new `codex exec` runs so they override `~/.codex/config.toml` cleanly.
+- **Explicit user overrides** (apply whenever the user specifies model, reasoning effort, or fast mode in Chinese or English):
+  - *Models*: `gpt-6.2-sol` (default / 6.2 sol), `gpt-6.2-astra` (6.2 astra), `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`.
+  - *Reasoning effort (思考强度)*: `low` (低), `medium` (中), `high` (高), `xhigh` (极高 — **default**), `max` (最大), `ultra` (究极 / 自动委派; `luna` caps at `max`).
+  - *Fast mode (极速模式 / `service_tier`)*:
+    - Off / 不开极速 (**default**): `-c service_tier="default"`
+    - Fast / 开极速 (2x speed): `-c service_tier="fast"`
+    - Ultrafast / 开超极速: `-c service_tier="ultrafast"`
+
+## 3. Running Codex (`codex exec`)
+
+Use `~/.local/bin/codex` if present, otherwise `codex` on `PATH` (resolving via `CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"`).
+
+### Permission / Sandbox Policy
+- **Implementation / editing / testing tasks**:
+  - Use `--dangerously-bypass-approvals-and-sandbox` so Codex can freely edit files, install dependencies, and run tests without stalling on approval prompts. (If the user prefers strict sandboxing, use `--approve-for-me` or `-s workspace-write`.)
+- **Read-only code review or analysis tasks**:
+  - Use `--sandbox read-only` (or `codex exec review`).
+
+### Critical CLI Rules (adapted from `skills-directory/skill-codex`)
+1. **Always close or feed `stdin`**: `codex exec` reads stdin and concatenates it with the positional prompt; if stdin is left open in a background command, `codex` hangs forever with 0 bytes output.
+   - Preferred for multi-line plans: pipe via heredoc (`<<'EOF'`) or file redirection (`< brief.md`).
+   - If passing a positional prompt, ALWAYS append `</dev/null`.
+2. **Suppress thinking tokens (`2>/dev/null`)**: Append `2>/dev/null` by default so Codex's verbose stderr reasoning does not bloat Gemini's context window. Only keep stderr if debugging a failure or explicitly requested.
+3. **Git repository check**:
+   - Inside a Git repo: omit `--skip-git-repo-check`.
+   - Outside a Git repo: add `--skip-git-repo-check` (check first with `git -C "<DIR>" rev-parse --is-inside-work-tree >/dev/null 2>&1`).
+4. **Execution timeouts (`NotificationTimeoutSeconds`)**:
+   Codex writes its final response only upon completion. Set `NotificationTimeoutSeconds` on `run_command` according to reasoning effort:
+   - `low`: `150`
+   - `medium`: `300`
+   - `high`: `600`
+   - `xhigh` (default): `1200`
+   - `max` / `ultra`: `1800`
+
+### Standard Invocation Template (Implementation)
+```bash
+CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
+"$CODEX_BIN" exec \
+  -C "<WORKSPACE_DIR>" \
+  -m gpt-6.2-sol \
+  -c model_reasoning_effort="xhigh" \
+  -c service_tier="default" \
+  --dangerously-bypass-approvals-and-sandbox \
+  -o /tmp/codex-last-message.md \
+  - 2>/dev/null <<'EOF'
+<Self-contained implementation brief: goal, target files, constraints, acceptance criteria, and tests to run>
+EOF
+```
+*(Replace `-m`, `model_reasoning_effort`, or `service_tier` (`"fast"` / `"ultrafast"`) whenever the user explicitly specifies them; add `--skip-git-repo-check` if `<WORKSPACE_DIR>` is not a Git repo.)*
+
+### Standard Invocation Template (Read-Only Analysis / Review)
+```bash
+CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
+"$CODEX_BIN" exec \
+  -C "<WORKSPACE_DIR>" \
+  -m gpt-6.2-sol \
+  -c model_reasoning_effort="xhigh" \
+  -c service_tier="default" \
+  --sandbox read-only \
+  -o /tmp/codex-last-message.md \
+  - 2>/dev/null <<'EOF'
+<Analysis or review request>
+EOF
+```
+
+## 4. Automatic Verification & Resume Loop
+
+**Never trust Codex's summary blindly.** Treat Codex as a peer engineer, not an authority.
+
+1. **Inspect results**:
+   - Read `/tmp/codex-last-message.md` (and stdout).
+   - Run `git -C "<WORKSPACE_DIR>" status --short` and `git -C "<WORKSPACE_DIR>" diff` to verify every actual file change.
+   - Run relevant tests / typechecks / builds if Codex didn't already run them or if results look incomplete.
+2. **If issues, bugs, or plan deviations are found**:
+   - Resume the exact same Codex session using `codex exec resume --last` (do NOT re-specify model/effort flags unless explicitly changing them).
+   - **Identify yourself as Gemini** so Codex treats it as a peer AI review, and cite concrete evidence (file paths, diff lines, failing test output, or docs via `search_web`):
+     ```bash
+     CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
+     cd "<WORKSPACE_DIR>" && "$CODEX_BIN" exec resume --last \
+       --dangerously-bypass-approvals-and-sandbox \
+       -o /tmp/codex-last-message.md \
+       - 2>/dev/null <<'EOF'
+     This is Gemini following up after reviewing your diff.
+     Issues found:
+     1. <Concrete issue + file/line + evidence>
+     Please fix these and re-run the tests.
+     EOF
+     ```
+   - Automatically iterate up to **2 rework rounds** if needed, then re-verify.
+3. **Final report to user**:
+   - Summarize what Codex changed, your independent verification results (`git diff` / test status), and any remaining tradeoffs or disagreements for the user to decide.
+   - Remind the user they can continue the same Codex thread anytime (e.g., "让 Codex 接着改……").
+
+## 5. Error Handling
+
+- If `codex --version` or `codex exec` exits non-zero, re-run without `2>/dev/null` (or inspect stderr) and report the exact error to the user before retrying.
+- If a session stalls or returns empty output, check whether stdin was properly closed (`</dev/null` or heredoc) and whether the target directory needed `--skip-git-repo-check`.

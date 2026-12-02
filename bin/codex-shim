@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Prefer standalone Homebrew / global installs if present
+for p in /opt/homebrew/bin/codex /usr/local/bin/codex; do
+  if [[ -x "$p" ]]; then
+    exec "$p" "$@"
+  fi
+done
+
+# Check npm global / PATH (avoid recursing into ourselves)
+SELF_PATH="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+if command -v codex >/dev/null 2>&1; then
+  FOUND="$(command -v codex)"
+  if [[ "$FOUND" != "$SELF_PATH" && -x "$FOUND" ]]; then
+    exec "$FOUND" "$@"
+  fi
+fi
+
+# Fall back to the latest VS Code / Cursor OpenAI Codex extension bundled binary
+ARCH_DIR="macos-aarch64"
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64)  ARCH_DIR="macos-aarch64" ;;
+  Darwin-x86_64) ARCH_DIR="macos-x86_64" ;;
+  Linux-x86_64)  ARCH_DIR="linux-x86_64" ;;
+  Linux-aarch64) ARCH_DIR="linux-aarch64" ;;
+esac
+
+EXT_BIN="$(ls -1d "$HOME"/.vscode/extensions/openai.chatgpt-*/bin/"$ARCH_DIR"/codex \
+                  "$HOME"/.cursor/extensions/openai.chatgpt-*/bin/"$ARCH_DIR"/codex \
+                  2>/dev/null | sort -V | tail -n 1 || true)"
+
+if [[ -n "$EXT_BIN" && -x "$EXT_BIN" ]]; then
+  exec "$EXT_BIN" "$@"
+fi
+
+echo "ERROR: codex binary not found. Install via 'npm i -g @openai/codex' or 'brew install --cask codex', then run 'codex login'." >&2
+exit 1
