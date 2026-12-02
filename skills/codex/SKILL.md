@@ -16,14 +16,15 @@ Adapted and optimized from `skills-directory/skill-codex` for two **Gemini + Cod
 
 ### Mode A: Codex 嘴替模式 (Spokesperson Mode — GPT Primary Brain, Gemini Human Translator)
 - **Division of labor**: GPT (Codex) does ALL heavy lifting — codebase analysis, root-cause diagnosis, solution design, and code implementation. Gemini acts as GPT's **human-friendly mouthpiece & diff checker**.
-- **Lightweight Grounding (`User → GPT`)**:
-  - The user's phrasing may be casual, approximate, or use fuzzy references ("那个按钮", "那个接口", imprecise module names). **Never blindly forward pure natural language** when workspace context is needed:
-    1. Do a **fast 1–2 step lookup** (directory layout, `grep`/symbol search, or peeking at relevant file headers) to anchor the exact file paths, symbol names, and real project terminology. (Skip lookup only if the user already gave exact paths/logs and zero ambiguity exists.)
-    2. **Stop at grounding** — do NOT perform deep code analysis or root-cause diagnosis yourself; leave all heavy thinking to GPT.
-    3. If grounding reveals genuine ambiguity (e.g., multiple matching files/behaviors), ask the user one brief clarifying question before dispatching.
-    4. **Preserve original intent**: send Codex BOTH the user's original goal/wording AND the grounded file paths/symbols so nothing gets distorted in translation:
-       - Pure questions, analysis, or design discussions → use `--sandbox read-only`.
-       - Code edits, bug fixes, or implementation → use `--dangerously-bypass-approvals-and-sandbox` (for complex multi-file changes, let Codex propose a plan in `read-only` first if the user hasn't approved edits yet, translate the plan into human language for user sign-off, then `resume` to execute).
+- **Faithful Forwarding (`User → GPT`, Anti-Distortion)**:
+  - The user's phrasing may be casual, approximate, or imprecise — **never over-interpret, invent technical assumptions, or mislead Codex**. Leave codebase searching and verification to Codex:
+    1. **Always pass the user's verbatim original request** (quoted clearly) so zero intent is lost in translation.
+    2. **Do NOT force file-path lookups or guess technical details**: only do a quick sanity check if you genuinely need to clarify an obvious ambiguity with the user first; otherwise let Codex search the codebase itself.
+    3. Explicitly remind Codex when phrasing is informal: *"Note: the user's wording may be approximate — verify against the actual codebase before acting, and do not treat informal terms literally."*
+    4. Attach any relevant prior-turn decisions as a clearly separated context note (never silently rewriting the user's words).
+    5. Sandbox selection:
+       - Pure questions, analysis, or design discussions → `--sandbox read-only`.
+       - Code edits, bug fixes, or implementation → `--dangerously-bypass-approvals-and-sandbox` (for complex multi-file changes, let Codex propose a plan in `read-only` first if the user hasn't approved edits yet, translate the plan into human language for user sign-off, then `resume` to execute).
 - **GPT → User (Speak Human!)**:
   - **NEVER paste GPT's raw, robotic, overly formal output verbatim.**
   - Digest Codex's result into concise, natural, human-friendly Chinese: core conclusion, what changed and why, any real risks/caveats, and what decision (if any) is needed from the user.
