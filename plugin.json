@@ -1,10 +1,10 @@
 {
   "name": "codex-collab",
-  "displayName": "Codex Collab (嘴替 / 监工双模式)",
-  "description": "Pair Gemini with OpenAI Codex CLI in Antigravity: switch effortlessly between Codex Mouthpiece Mode (GPT brain + Gemini human translator), Codex Supervisor Mode (Gemini architect/reviewer + Codex executor), and Native Gemini Mode.",
+  "displayName": "Codex Collab (嘴替 / 监工 / 监督多模式)",
+  "description": "Pair Gemini with OpenAI Codex CLI in Antigravity across 4 collaboration modes: Mouthpiece (GPT brain + Gemini human translator), Supervisor (Gemini plans + Codex audits & executes), Integrity Supervision (Gemini executes + Codex read-only anti-shortcut audit), and Autonomous Long-Running Supervision (up to 3-round self-correction loop).",
   "suggestedPrompts": [
     "先分析一下这个项目的架构问题，再用嘴替模式帮我改好",
-    "用监工模式：你先出重构方案，我确认后交给 Codex 执行并验收",
-    "让 Codex 接着上次会话把边界条件补上，这次开极速"
+    "用监工模式：你先出重构方案，我确认后交给 Codex 审计并执行",
+    "开启 Codex 监督长程任务模式，完成重构并跑通全部实验"
   ]
 }

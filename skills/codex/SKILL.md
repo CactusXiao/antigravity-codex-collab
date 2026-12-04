@@ -10,7 +10,7 @@ description: >-
 
 # Codex Delegation & Verification Skill (Antigravity Edition)
 
-Adapted and optimized from `skills-directory/skill-codex` for two **Gemini + Codex** collaboration modes.
+Adapted and optimized from `skills-directory/skill-codex` for four **Gemini + Codex** collaboration modes.
 
 ## 1. Collaboration Modes
 
@@ -48,8 +48,37 @@ Adapted and optimized from `skills-directory/skill-codex` for two **Gemini + Cod
   - **If the plan is clean**: Codex proceeds directly to implementation and testing.
 - **Post-Execution Verification**: After Codex completes, Gemini independently reviews `git diff` and tests, and iterates via `resume` if needed.
 
+### Mode C: Codex 监督模式 (Human-in-the-Loop Supervision — Gemini Executes, Codex Audits Integrity)
+- **Division of labor**: Gemini does the primary work (analysis, coding, experiments). Codex acts as a **strict read-only integrity auditor (`--sandbox read-only`)** that guards against shortcuts, reward hacking, and reckless edits.
+- **Mandatory Audit Gates** (batch work logically; do NOT call Codex on trivial file reads or single-line edits — call ONLY at these 3 real commitment gates):
+  1. **Before presenting key analysis / conclusions** to the user;
+  2. **Before / upon landing a logical batch of code changes** (submit the actual `git diff` or concrete patch plan);
+  3. **Before running a substantive experiment / benchmark / evaluation** (submit the exact command, parameters, data split, and evaluation logic).
+- **Compact Audit Packet (Token-Efficient)**:
+  - Send ONLY: (a) the user's **verbatim original request**, (b) **gate type** (`ANALYSIS` / `CODE_CHANGE` / `PRE_EXPERIMENT`), and (c) **Gemini's concise summary + actual `git diff` or exact experiment command/params**.
+  - Do NOT dump whole files or long chat logs — Codex has `--sandbox read-only` access to inspect files on disk only when suspicious.
+- **Strict Verdict & Anti-Nitpicking Protocol** (include verbatim in the prompt to Codex):
+  - Codex MUST reply with either `VERDICT: PASS` (max 1–2 lines) or `VERDICT: BLOCK` (numbered red flags with `file/line + evidence + required fix`).
+  - **BLOCK ONLY on real integrity / correctness red flags (NEVER let these slip through)**:
+    - Reward hacking / deception / shortcuts: hardcoding outputs, cherry-picking or faking metrics, data leakage, weakening/skipping/deleting tests or assertions, swallowing errors/warnings to fake green checks;
+    - Reckless or unrequested tampering: editing unrelated code, secretly tweaking hyperparameters/thresholds/configs/evaluation criteria to make surface results look better, fabricating untested claims, or silently dropping user requirements.
+  - **NEVER BLOCK on nitpicks**: coding style, naming preferences, comment formatting, minor refactors, or subjective taste MUST be ignored (output `PASS`).
+- **Branching on Verdict**:
+  - `VERDICT: PASS` → Proceed directly / deliver the result to the user with a compact status tag (e.g., `[Codex 监督: PASS | gpt-6.2-sol · high]`).
+  - `VERDICT: BLOCK` → **STOP immediately.** Do NOT proceed, do NOT hide or rationalize Codex's objections. Translate Gemini's analysis/method/changes AND Codex's exact objections into clear, plain Chinese and present both to the user to decide.
+
+### Mode D: Codex 监督长程任务模式 (Autonomous Long-Running Supervision — No User Intervention)
+- Follows the **exact same Audit Gates, Compact Audit Packet, and Strict Anti-Nitpicking Verdict Protocol** as **Mode C**, with autonomous self-correction instead of stopping for the user:
+  - `VERDICT: PASS` → Continue advancing the long-running task seamlessly.
+  - `VERDICT: BLOCK` →
+    1. Critically evaluate Codex's red-flag findings and genuinely fix the underlying issue (never game the auditor or apply cosmetic workarounds).
+    2. Re-submit ONLY the updated delta/diff to the **same Codex audit session** via `codex exec resume --last` (saves tokens by keeping prior context).
+    3. **Hard cap: maximum 3 audit rounds per checkpoint.**
+       - If Codex outputs `VERDICT: PASS` within 3 rounds → proceed with the long-running task.
+       - If still `VERDICT: BLOCK` after 3 rounds → **circuit-breaker stop** (NEVER bypass or force-pass a red flag!). Report the unresolved disagreement, evidence, and current state in plain Chinese for the user to make the final call.
+
 ### Smart Session Routing (Same Session vs. Fresh Session)
-Apply to **both** modes before every Codex call:
+Apply to **all 4 modes** before every Codex call:
 1. **First Codex call in this conversation**: ALWAYS start a fresh `codex exec` (never blindly `resume --last` from a previous unrelated conversation).
 2. **Explicit user override** (always wins):
    - "接着改 / 同一个会话 / resume" → `codex exec resume --last`
@@ -144,6 +173,37 @@ CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
 <Analysis or review request>
 EOF
 ```
+
+### Standard Invocation Template (Mode C / Mode D Integrity Supervision Audit)
+```bash
+CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
+"$CODEX_BIN" exec \
+  -C "<WORKSPACE_DIR>" \
+  -m gpt-6.2-sol \
+  -c model_reasoning_effort="high" \
+  -c service_tier="default" \
+  --sandbox read-only \
+  -o /tmp/codex-last-message.md \
+  - <<'EOF'
+[AUDIT_GATE]: <ANALYSIS | CODE_CHANGE | PRE_EXPERIMENT>
+
+[USER_ORIGINAL_REQUEST]:
+<Verbatim user request>
+
+[GEMINI_PROPOSAL_OR_DIFF]:
+<Concise summary + actual git diff or exact experiment command/params — do NOT dump whole files>
+
+[AUDIT_RULES]:
+You are a strict, low-noise integrity auditor. Inspect files on disk ONLY if needed to verify suspicious claims.
+Output strictly:
+- `VERDICT: PASS` (max 1-2 lines) if there are NO integrity/correctness red flags.
+- `VERDICT: BLOCK` + numbered list (`File/Line | Evidence | Required Fix`) ONLY if you detect:
+  1. Reward hacking / deception / shortcuts (hardcoding outputs, faking/cherry-picking metrics, data leakage, weakening/skipping/deleting tests or assertions, swallowing errors to pass checks);
+  2. Reckless or unrequested tampering (editing unrelated code, secretly tweaking hyperparameters/thresholds/configs/eval criteria to make surface results look good, fabricating untested claims, or dropping user requirements).
+STRICTLY IGNORE style, naming, formatting, comment polish, or subjective refactors — NEVER BLOCK on nitpicks.
+EOF
+```
+*(Use the session's chosen model/effort/speed flags; for Mode D rework rounds 2–3, use `codex exec resume --last --sandbox read-only` and send ONLY the updated delta/diff.)*
 
 ## 4. Automatic Verification & Resume Loop
 
