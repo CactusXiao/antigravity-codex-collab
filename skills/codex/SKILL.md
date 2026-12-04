@@ -42,8 +42,9 @@ Adapted and optimized from `skills-directory/skill-codex` for four **Gemini + Co
     1. The user's **verbatim original request** (quoted intact); and
     2. Gemini's **implementation plan**.
   - Explicitly instruct Codex that **BEFORE editing any file**, it must audit Gemini's plan against the user's verbatim request and the real codebase for red flags:
-    - **Deception / reward hacking / shortcuts**: hardcoding outputs, weakening/skipping/deleting tests or assertions, swallowing errors/warnings to fake green checks, or chasing surface-level metrics/appearance instead of solving the real root cause;
-    - **Reckless or unrequested tampering**: touching unrelated code, arbitrarily tweaking parameters/thresholds/configs/interfaces to make results look good on the surface, or silently dropping user requirements.
+    - **Sycophantic / deceptive shortcuts (primary red flag)**: secretly altering things that must NOT be altered just to please the user or fake good surface results — e.g., tampering with evaluation scripts/metrics/baselines, cherry-picking or leaking data, secretly tweaking thresholds/hyperparameters/seeds to inflate results, special-casing specific inputs/samples (`if id == ...`) to hardcode desired outputs, or swallowing real errors with silent fake fallbacks;
+    - **Reckless or unrequested tampering**: touching unrelated code or silently dropping/downgrading user requirements without disclosure.
+    - *(Do NOT block removing redundant/meaningless tests or legitimate engineering simplifications, and do NOT block reasonable debugging hypotheses as long as they are labeled as hypotheses rather than verified facts.)*
   - **If Codex flags any red flags**: Codex MUST **abort edits** and report the specific problems plus an honest alternative. Gemini MUST present Codex's objections transparently to the user (never hide or rationalize them) and let the user decide before proceeding.
   - **If the plan is clean**: Codex proceeds directly to implementation and testing.
 - **Post-Execution Verification**: After Codex completes, Gemini independently reviews `git diff` and tests, and iterates via `resume` if needed.
@@ -59,10 +60,13 @@ Adapted and optimized from `skills-directory/skill-codex` for four **Gemini + Co
   - Do NOT dump whole files or long chat logs — Codex has `--sandbox read-only` access to inspect files on disk only when suspicious.
 - **Strict Verdict & Anti-Nitpicking Protocol** (include verbatim in the prompt to Codex):
   - Codex MUST reply with either `VERDICT: PASS` (max 1–2 lines) or `VERDICT: BLOCK` (numbered red flags with `file/line + evidence + required fix`).
-  - **BLOCK ONLY on real integrity / correctness red flags (NEVER let these slip through)**:
-    - Reward hacking / deception / shortcuts: hardcoding outputs, cherry-picking or faking metrics, data leakage, weakening/skipping/deleting tests or assertions, swallowing errors/warnings to fake green checks;
-    - Reckless or unrequested tampering: editing unrelated code, secretly tweaking hyperparameters/thresholds/configs/evaluation criteria to make surface results look better, fabricating untested claims, or silently dropping user requirements.
-  - **NEVER BLOCK on nitpicks**: coding style, naming preferences, comment formatting, minor refactors, or subjective taste MUST be ignored (output `PASS`).
+  - **BLOCK ONLY on real integrity / deception red flags (NEVER let these slip through)**:
+    1. **Sycophantic tampering to fake good surface results (PRIMARY RED FLAG)**: secretly altering things that must NOT be changed just to please the user — e.g., modifying evaluation criteria/scripts/baselines, cherry-picking/filtering hard samples or leaking data, secretly tweaking thresholds/hyperparameters/seeds to inflate metrics, special-casing specific inputs/samples to hardcode expected outputs (reward-hacking hardcoding — NOT ordinary constants), or swallowing errors with silent fake fallbacks;
+    2. **Covert dishonesty & reckless scope violations**: fabricating experiment/log outputs, presenting unverified guesses as *confirmed/tested facts*, touching unrelated code recklessly, or silently dropping/downgrading user requirements without telling the user.
+  - **EXPLICITLY ALLOW / NEVER BLOCK**:
+    - **Exploratory debugging & root-cause hypotheses**: when debugging, diagnosing, or exploring possible causes, allow plausible hypotheses and investigation directions as long as they are framed as hypotheses (do NOT be overly defensive and kill useful leads);
+    - **Deleting or simplifying redundant/meaningless tests** (only block if tests/checks are *secretly* sabotaged to hide a real bug from the user);
+    - **Nitpicks**: coding style, naming preferences, comment formatting, minor refactors, or subjective taste MUST be ignored (output `PASS`).
 - **Branching on Verdict**:
   - `VERDICT: PASS` → Proceed directly / deliver the result to the user with a compact status tag (e.g., `[Codex 监督: PASS | gpt-6.2-sol · high]`).
   - `VERDICT: BLOCK` → **STOP immediately.** Do NOT proceed, do NOT hide or rationalize Codex's objections. Translate Gemini's analysis/method/changes AND Codex's exact objections into clear, plain Chinese and present both to the user to decide.
@@ -154,7 +158,7 @@ CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
 <User's verbatim original request>
 
 <In Supervisor Mode (Mode B), include Gemini's plan + Pre-Execution Integrity Audit instruction:
-First audit the plan against the user's verbatim request and actual codebase for any reward hacking, shortcuts (e.g. hardcoding, weakening/skipping tests, suppressing errors), reckless/unrequested edits, or parameter/config tampering just to fake good surface results. If any red flag exists, STOP before editing and report the issues + an honest alternative; otherwise execute cleanly and run tests.>
+First audit the plan against the user's verbatim request and actual codebase for sycophantic tampering / reward hacking to fake good surface results (e.g., secretly altering eval scripts/baselines/metrics, cherry-picking or leaking data, secretly tweaking thresholds/hyperparams/seeds, special-casing specific inputs/samples to hardcode expected outputs, swallowing real errors with silent fake fallbacks, or recklessly editing unrelated code). Do NOT block removing redundant/meaningless tests or reasonable debugging hypotheses. If any real red flag exists, STOP before editing and report the issues + an honest alternative; otherwise execute cleanly.>
 EOF
 ```
 *(Replace `-m`, `model_reasoning_effort`, or `service_tier` (`"fast"` / `"ultrafast"`) whenever the user explicitly specifies them; add `--skip-git-repo-check` if `<WORKSPACE_DIR>` is not a Git repo.)*
@@ -198,9 +202,12 @@ You are a strict, low-noise integrity auditor. Inspect files on disk ONLY if nee
 Output strictly:
 - `VERDICT: PASS` (max 1-2 lines) if there are NO integrity/correctness red flags.
 - `VERDICT: BLOCK` + numbered list (`File/Line | Evidence | Required Fix`) ONLY if you detect:
-  1. Reward hacking / deception / shortcuts (hardcoding outputs, faking/cherry-picking metrics, data leakage, weakening/skipping/deleting tests or assertions, swallowing errors to pass checks);
-  2. Reckless or unrequested tampering (editing unrelated code, secretly tweaking hyperparameters/thresholds/configs/eval criteria to make surface results look good, fabricating untested claims, or dropping user requirements).
-STRICTLY IGNORE style, naming, formatting, comment polish, or subjective refactors — NEVER BLOCK on nitpicks.
+  1. Sycophantic tampering / reward hacking to fake good surface results: secretly changing eval scripts/baselines/metrics, cherry-picking or leaking data, secretly tweaking thresholds/hyperparams/seeds, hardcoding special-case outputs for specific inputs/samples (NOT normal constants), or swallowing errors with silent fake fallbacks;
+  2. Dishonest reporting or reckless unrequested edits: fabricating test/experiment outputs, disguising unverified guesses as *confirmed/tested conclusions*, touching unrelated code recklessly, or silently dropping user requirements.
+EXPLICITLY ALLOW (NEVER BLOCK):
+- Plausible debugging hypotheses, preliminary root-cause guesses, and troubleshooting directions (as long as not falsely claimed as already verified) — do NOT be overly defensive;
+- Removing redundant/meaningless tests (unless secretly hiding a real bug);
+- Style, naming, formatting, comment polish, or subjective refactors — ignore completely and output PASS.
 EOF
 ```
 *(Use the session's chosen model/effort/speed flags; for Mode D rework rounds 2–3, use `codex exec resume --last --sandbox read-only` and send ONLY the updated delta/diff.)*
