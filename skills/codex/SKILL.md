@@ -31,13 +31,22 @@ Adapted and optimized from `skills-directory/skill-codex` for two **Gemini + Cod
   - Whenever Codex edits files, still inspect `git diff` / tests independently so GPT cannot hallucinate or miss edge cases.
 - **Follow-ups**: Apply **Smart Session Routing** below (`resume` for same-topic continuations, fresh `exec` for unrelated tasks).
 
-### Mode B: Codex 监工模式 (Supervisor Mode — Gemini Architect/Reviewer, Codex Executor)
+### Mode B: Codex 监工模式 (Supervisor Mode — Gemini Architect/Reviewer, Codex Executor + Plan Auditor)
 - **Complex tasks** (new features, multi-file refactors, architectural changes):
   1. Gemini analyzes the codebase and presents a clear, actionable **implementation plan** to the user.
   2. Wait for the user's approval before dispatching to Codex.
 - **Small / scoped edits** (bug fixes, single-file tweaks, straightforward tests, or explicit "let Codex do it now" requests):
   - Dispatch directly to Codex without extra confirmation overhead.
-- **Verification**: After Codex completes, Gemini independently reviews `git diff` and tests, and iterates via `resume` if needed.
+- **Pre-Execution Integrity Audit (Anti-Shortcut / Anti-Reward-Hacking Gate)**:
+  - Whenever dispatching a Gemini-authored plan to Codex, **ALWAYS include BOTH**:
+    1. The user's **verbatim original request** (quoted intact); and
+    2. Gemini's **implementation plan**.
+  - Explicitly instruct Codex that **BEFORE editing any file**, it must audit Gemini's plan against the user's verbatim request and the real codebase for red flags:
+    - **Deception / reward hacking / shortcuts**: hardcoding outputs, weakening/skipping/deleting tests or assertions, swallowing errors/warnings to fake green checks, or chasing surface-level metrics/appearance instead of solving the real root cause;
+    - **Reckless or unrequested tampering**: touching unrelated code, arbitrarily tweaking parameters/thresholds/configs/interfaces to make results look good on the surface, or silently dropping user requirements.
+  - **If Codex flags any red flags**: Codex MUST **abort edits** and report the specific problems plus an honest alternative. Gemini MUST present Codex's objections transparently to the user (never hide or rationalize them) and let the user decide before proceeding.
+  - **If the plan is clean**: Codex proceeds directly to implementation and testing.
+- **Post-Execution Verification**: After Codex completes, Gemini independently reviews `git diff` and tests, and iterates via `resume` if needed.
 
 ### Smart Session Routing (Same Session vs. Fresh Session)
 Apply to **both** modes before every Codex call:
@@ -113,7 +122,10 @@ CODEX_BIN="${HOME}/.local/bin/codex"; [ -x "$CODEX_BIN" ] || CODEX_BIN="codex"
   --dangerously-bypass-approvals-and-sandbox \
   -o /tmp/codex-last-message.md \
   - <<'EOF'
-<Self-contained implementation brief: goal, target files, constraints, acceptance criteria, and tests to run>
+<User's verbatim original request>
+
+<In Supervisor Mode (Mode B), include Gemini's plan + Pre-Execution Integrity Audit instruction:
+First audit the plan against the user's verbatim request and actual codebase for any reward hacking, shortcuts (e.g. hardcoding, weakening/skipping tests, suppressing errors), reckless/unrequested edits, or parameter/config tampering just to fake good surface results. If any red flag exists, STOP before editing and report the issues + an honest alternative; otherwise execute cleanly and run tests.>
 EOF
 ```
 *(Replace `-m`, `model_reasoning_effort`, or `service_tier` (`"fast"` / `"ultrafast"`) whenever the user explicitly specifies them; add `--skip-git-repo-check` if `<WORKSPACE_DIR>` is not a Git repo.)*
